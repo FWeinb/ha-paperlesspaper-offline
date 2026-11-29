@@ -7,7 +7,7 @@ from typing import ClassVar
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers import device_registry as dr, issue_registry as ir
 from homeassistant.setup import async_setup_component
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
@@ -35,6 +35,7 @@ class FakeSession:
     """Stands in for FrameSession."""
 
     instances: ClassVar[list[FakeSession]] = []
+    firmware_version: ClassVar[str | None] = "1.4.0"
 
     def __init__(self, hass, address) -> None:
         self.address = address
@@ -52,6 +53,9 @@ class FakeSession:
     async def read_status(self):
         return {"voltage": 3912, "usb": True, "charging": True, "rssi": -61}
 
+    async def read_firmware_version(self):
+        return FakeSession.firmware_version
+
     async def write_settings(self, settings) -> None:
         self.written.append(dict(settings))
 
@@ -65,6 +69,7 @@ class FakeSession:
 @pytest.fixture
 def fake_session():
     FakeSession.instances = []
+    FakeSession.firmware_version = "1.4.0"
     with patch("custom_components.paperlessoffline.frame.FrameSession", FakeSession):
         yield FakeSession
 
@@ -95,6 +100,22 @@ async def test_ble_sync_reads_status_and_pushes_settings(
     assert voltage.attributes["last_read"]
     assert hass.states.get("binary_sensor.kitchen_charging").state == "on"
     assert hass.states.get("binary_sensor.kitchen_usb_power").state == "on"
+
+
+async def test_ble_sync_reads_firmware_version(
+    hass: HomeAssistant, loaded_entry, fake_session
+) -> None:
+    manager = loaded_entry.runtime_data
+    device = dr.async_get(hass).async_get(manager.device_id)
+    assert device.sw_version == "offline firmware"
+    assert await manager.async_ble_sync(ADDRESS)
+    assert manager.state.fw == "1.4.0"
+    assert dr.async_get(hass).async_get(manager.device_id).sw_version == "1.4.0"
+
+    # Older firmware without the characteristic keeps the version known so far.
+    fake_session.firmware_version = None
+    assert await manager.async_ble_sync(ADDRESS)
+    assert manager.state.fw == "1.4.0"
 
 
 async def test_ble_sync_without_changes_only_reads(

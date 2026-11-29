@@ -25,7 +25,7 @@ from homeassistant.util import dt as dt_util
 from yarl import URL
 
 from . import housekeeping, slideshow
-from .ble import FrameBleError, FrameSession
+from .ble import MAX_FW_LENGTH, FrameBleError, FrameSession
 from .cache import RenderCache, cache_key
 from .cards import (
     BACKGROUND_IMAGE,
@@ -112,7 +112,6 @@ _LOGGER = logging.getLogger(__name__)
 # The firmware sends its device status as request headers with this prefix.
 STATUS_HEADER_PREFIX = "x-openpaper-"
 MAX_STATUS_KEYS = 16
-MAX_FW_LENGTH = 32
 WAKE_REASONS = ("timer", "button", "motion", "reset")
 
 
@@ -504,8 +503,13 @@ class FrameManager:
         if status := parse_device_status(raw):
             st.wake_status.update(status)
             st.wake_read_at.update(dict.fromkeys(status, now))
-        fw = raw.get("firmware_version", "")[:MAX_FW_LENGTH]
-        if fw and fw != st.fw:
+        if fw := raw.get("firmware_version", "")[:MAX_FW_LENGTH]:
+            self._set_firmware_version(fw)
+
+    def _set_firmware_version(self, fw: str) -> None:
+        """Record the frame's firmware version, from device status or Bluetooth."""
+        st = self.state
+        if fw != st.fw:
             st.fw = fw
             if device := self._device():
                 dr.async_get(self.hass).async_update_device(device.id, sw_version=fw)
@@ -765,6 +769,8 @@ class FrameManager:
             async with FrameSession(self.hass, address) as session:
                 st.ble_status = await session.read_status()
                 st.ble_read_at = time.time()
+                if fw := await session.read_firmware_version():
+                    self._set_firmware_version(fw)
                 if reprovision or pending:
                     if reprovision and self.base_url:
                         settings = self.provision_settings(self.base_url)

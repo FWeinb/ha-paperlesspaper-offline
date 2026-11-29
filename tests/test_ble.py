@@ -104,6 +104,26 @@ async def test_session_reads_status(hass: HomeAssistant, client, mock_ble) -> No
     client.disconnect.assert_awaited()
 
 
+async def test_session_reads_firmware_version(hass: HomeAssistant, client, mock_ble) -> None:
+    from bleak.exc import BleakError
+
+    from custom_components.paperlessoffline.ble import FrameSession
+    from custom_components.paperlessoffline.const import BLE_CHAR_FIRMWARE_VERSION
+
+    values = {BLE_CHAR_FIRMWARE_VERSION: b"0.1.35\x00"}
+    client.read_gatt_char.side_effect = lambda uuid: values[uuid]
+    async with FrameSession(hass, ADDRESS) as session:
+        assert await session.read_firmware_version() == "0.1.35"
+
+    client.read_gatt_char.side_effect = lambda uuid: b"  "
+    async with FrameSession(hass, ADDRESS) as session:
+        assert await session.read_firmware_version() is None
+
+    client.read_gatt_char.side_effect = BleakError("Characteristic not found")
+    async with FrameSession(hass, ADDRESS) as session:
+        assert await session.read_firmware_version() is None
+
+
 async def test_session_tolerates_garbage(hass: HomeAssistant, client, mock_ble) -> None:
     from custom_components.paperlessoffline.ble import FrameSession
 

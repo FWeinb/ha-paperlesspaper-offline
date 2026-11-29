@@ -50,8 +50,9 @@ e-paper photo frames running the
   press, or for as long as a client is connected. There is no pairing.
   - Writable: WiFi SSID and password, every setting including the URLs, and
     commands such as `SAVE_SETTINGS` and `EXIT_SETUP`.
-  - Readable: system info `{"voltage": mV, "usb": bool, "charging": bool}` and
-    WiFi info `{"ip", "rssi"}`.
+  - Readable: system info `{"voltage": mV, "usb": bool, "charging": bool}`,
+    WiFi info `{"ip", "rssi"}` and the firmware version (`1000000d`, read
+    only; missing on older firmware).
   - WiFi credentials: write the SSID first, then the password. Writing the
     password starts a connection test of up to 10 s; the credentials are
     stored only if it succeeds. The result is reported through the "WiFi
@@ -922,7 +923,7 @@ every request, to the settings JSON and to the image:
 | `USB-Connected`, `Charging` | USB power and charging (`0` or `1`) |
 | `WiFi-RSSI` | WiFi signal (dBm) |
 | `Orientation` | Orientation (`0` to `3`; missing without a sensor reading) |
-| `Firmware-Version` | The device's software version |
+| `Firmware-Version` | The device's software version (a Bluetooth read sets it too) |
 | `Wakeup` | `wake_reason` (`timer`, `button`, `motion`, `reset`) |
 | `Display` | Ignored: the frame's client ID decides the panel |
 

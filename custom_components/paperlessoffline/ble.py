@@ -20,6 +20,7 @@ from .const import (
     BLE_CHAR_CHARGER_MODE,
     BLE_CHAR_COMMAND,
     BLE_CHAR_DOWNLOAD_URL,
+    BLE_CHAR_FIRMWARE_VERSION,
     BLE_CHAR_IMAGE_MODE,
     BLE_CHAR_MOTION_WAKEUP,
     BLE_CHAR_SETTINGS_URL,
@@ -44,6 +45,8 @@ SETTING_CHARACTERISTICS: tuple[tuple[str, str], ...] = (
     ("autoRotation", BLE_CHAR_AUTO_ROTATION),
     ("chargerMode", BLE_CHAR_CHARGER_MODE),
 )
+
+MAX_FW_LENGTH = 32
 
 # The firmware tries a new WiFi network for up to 10 s, then reports via BLE.
 WIFI_TIMEOUT = 20.0
@@ -141,6 +144,17 @@ class FrameSession:
         if isinstance(wifi.get("ip"), str):
             status["ip"] = wifi["ip"]
         return status
+
+    async def read_firmware_version(self) -> str | None:
+        """Version of the running firmware, or None if the frame doesn't offer it."""
+        try:
+            raw = await self._read(BLE_CHAR_FIRMWARE_VERSION)
+        except FrameBleError as err:
+            # Firmware older than this characteristic.
+            _LOGGER.debug("No firmware version over Bluetooth: %s", err)
+            return None
+        version = raw.decode("utf-8", "replace").strip("\x00 \t\r\n")[:MAX_FW_LENGTH]
+        return version or None
 
     async def wifi_connected(self) -> bool:
         """Whether the frame reports a WiFi connection."""
