@@ -7,8 +7,6 @@ put live text on top of the photos, such as the weather or a sensor value.
 
 This integration is for frames running the
 [offline firmware](https://github.com/paperlesspaper/paperlesspaper-firmware-offline).
-For telemetry on wake, use the fork
-[FWeinb/paperlesspaper-firmware-offline](https://github.com/FWeinb/paperlesspaper-firmware-offline).
 
 ![The Photo frames panel in dark mode, showing three frames and the library of the living room frame with a text card among the photos](docs/images/panel-dark.webp)
 
@@ -354,7 +352,8 @@ These can be set per photo in actions, or as defaults with `set_defaults`.
 
 - Device trigger **Frame woke up**.
 - Event `paperlessoffline_frame_wake`, whose data includes the photo that was
-  served.
+  served and why the frame woke up (`wake_reason`: `timer`, `button`,
+  `motion` or `reset`).
 
 ## Entities
 
@@ -367,17 +366,19 @@ Each frame is a device with these entities:
 | Select *Slideshow order* | Switch between in order and shuffle |
 | Button *Skip photo* | Skip the photo that's up next |
 | Number *Refresh interval* | Set the minutes between wakes |
-| Switches | Turn motion wake-up, auto rotation, charger mode and telemetry on or off |
+| Switches | Turn motion wake-up, auto rotation and charger mode on or off |
 | Sensors | Last seen, current photo, pending changes, photos in rotation |
 | Binary sensor *In sync* | See whether the frame has picked up every change |
 | *Battery voltage*, *Charging*, *USB power* | Watch the battery |
-| *WiFi signal* | Check reception (Bluetooth only; disabled by default) |
+| *WiFi signal* | Check reception (disabled by default) |
 | *Orientation* | Diagnostic, disabled by default |
 
-**Battery readings** update on every wake while the *Telemetry* switch is on
-(the default) and the frame runs the
-[firmware fork](https://github.com/FWeinb/paperlesspaper-firmware-offline)
-with telemetry support. Otherwise they update only
+**Device status.** On every wake the frame reports its battery voltage, USB
+power, charging, WiFi signal, orientation, firmware version and why it woke
+up. These readings update the entities above and the device's firmware
+version. *Last seen* shows the reason in its `wake_reason` attribute and the
+values as the frame sent them in its `device_status` attribute. Frames with
+firmware that doesn't send its device status yet update these readings only
 when Home Assistant reaches the frame over Bluetooth (one button press).
 
 ## Frame options

@@ -403,9 +403,6 @@
       },
       "charger_mode": {
         "name": "Charger mode"
-      },
-      "telemetry": {
-        "name": "Telemetry"
       }
     }
   },

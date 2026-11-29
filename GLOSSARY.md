@@ -14,6 +14,10 @@ _Avoid_: Device, display, panel (the panel is the frame's screen hardware)
 One moment where a frame wakes from deep sleep, fetches its image and goes back to sleep.
 _Avoid_: Refresh, poll, update
 
+**Device status**:
+What a frame reports about itself with every request, as `X-OpenPaper-*` headers: battery voltage, USB power, charging, WiFi signal, orientation, firmware version and why it woke up (the wake reason).
+_Avoid_: Telemetry
+
 **Library item**:
 A photo or a card in a frame's library; library items take part in the rotation.
 In code this is `LibraryItem` (Python and TypeScript), with `kind` set to `photo` or `card`. The stored library key (`photos`), the `photo_id` field, the photo actions (`update_photo`, `list_photos`, ...) and the `photo` template variable keep the photo name for every library item, so users' automations and stored data stay unchanged.

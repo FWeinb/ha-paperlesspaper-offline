@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 import contextlib
 from dataclasses import asdict, replace
 from datetime import datetime
@@ -59,7 +59,6 @@ from .const import (
     CONF_QUIET_START,
     CONF_QUIET_SUPPRESS_MOTION,
     CONF_RENDER_DEFAULTS,
-    CONF_TELEMETRY,
     CONF_TOKEN,
     CONF_URL_HOST,
     DEFAULT_INTERVAL,
@@ -110,20 +109,38 @@ if TYPE_CHECKING:
 
 _LOGGER = logging.getLogger(__name__)
 
-MAX_TELEMETRY_KEYS = 16
+# The firmware sends its device status as request headers with this prefix.
+STATUS_HEADER_PREFIX = "x-openpaper-"
+MAX_STATUS_KEYS = 16
 MAX_FW_LENGTH = 32
+WAKE_REASONS = ("timer", "button", "motion", "reset")
 
 
-def parse_wake_status(query: dict[str, str]) -> dict[str, Any]:
-    """Pick the firmware's telemetry values out of an image request, ignoring bad ones."""
+def device_status_headers(headers: Mapping[str, str]) -> dict[str, str]:
+    """The device status headers of a request, keyed like ``battery_millivolts``."""
+    status: dict[str, str] = {}
+    for name, value in headers.items():
+        if len(status) >= MAX_STATUS_KEYS:
+            break
+        lower = name.lower()
+        if lower.startswith(STATUS_HEADER_PREFIX) and len(lower) > len(STATUS_HEADER_PREFIX):
+            key = lower[len(STATUS_HEADER_PREFIX) :].replace("-", "_")[:32]
+            status[key] = value.strip()[:64]
+    return status
+
+
+def parse_device_status(raw: dict[str, str]) -> dict[str, Any]:
+    """Battery, power, WiFi signal and orientation from device status, ignoring bad values."""
     status: dict[str, Any] = {}
     with contextlib.suppress(KeyError, ValueError):
-        status["voltage"] = int(query["voltage"])
-    for key in ("usb", "charging"):
-        if query.get(key) in ("0", "1"):
-            status[key] = query[key] == "1"
-    if query.get("orientation") in ("0", "1", "2", "3"):
-        status["orientation"] = int(query["orientation"])
+        status["voltage"] = int(raw["battery_millivolts"])
+    for key, header in (("usb", "usb_connected"), ("charging", "charging")):
+        if raw.get(header) in ("0", "1"):
+            status[key] = raw[header] == "1"
+    with contextlib.suppress(KeyError, ValueError):
+        status["rssi"] = int(raw["wifi_rssi"])
+    if raw.get("orientation") in ("0", "1", "2", "3"):
+        status["orientation"] = int(raw["orientation"])
     return status
 
 
@@ -442,7 +459,7 @@ class FrameManager:
 
     # ------------------------------------------------------------- requests
 
-    def _register_request(self, query: dict[str, str], kind: str) -> bool:
+    def _register_request(self, headers: Mapping[str, str], kind: str) -> bool:
         """Record a request; returns True if it starts a new wake.
 
         The firmware fetches the settings JSON exactly once per wake, before the
@@ -464,12 +481,11 @@ class FrameManager:
                 st.last_request is None or now - st.last_request > WAKE_DEBOUNCE_SECONDS
             )
         st.last_request = now
-        if query:
-            for key, value in list(query.items())[:MAX_TELEMETRY_KEYS]:
-                st.telemetry[key[:32]] = value[:64]
-            if kind == "image":
-                self._register_telemetry(query, now)
+        if raw := device_status_headers(headers):
+            self._register_device_status(raw, now)
         if is_wake:
+            reason = raw.get("wakeup")
+            st.wake_reason = reason if reason in WAKE_REASONS else None
             st.last_wake = now
             st.wake_count += 1
             self._advance()
@@ -477,13 +493,18 @@ class FrameManager:
             self._fire_wake()
         return is_wake
 
-    def _register_telemetry(self, query: dict[str, str], now: float) -> None:
-        """Take battery, power, orientation and firmware version from an image request."""
+    def _register_device_status(self, raw: dict[str, str], now: float) -> None:
+        """Take battery, power, WiFi signal, orientation and firmware version.
+
+        The frame sends them with every request, so each request replaces the
+        last one's raw values; a value it leaves out keeps its last reading.
+        """
         st = self.state
-        if status := parse_wake_status(query):
+        st.device_status = raw
+        if status := parse_device_status(raw):
             st.wake_status.update(status)
             st.wake_read_at.update(dict.fromkeys(status, now))
-        fw = query.get("fw", "")[:MAX_FW_LENGTH]
+        fw = raw.get("firmware_version", "")[:MAX_FW_LENGTH]
         if fw and fw != st.fw:
             st.fw = fw
             if device := self._device():
@@ -516,15 +537,16 @@ class FrameManager:
                 "photo_id": photo.id if photo else None,
                 "photo_name": photo.name if photo else None,
                 "wake_count": st.wake_count,
+                "wake_reason": st.wake_reason,
             },
         )
 
     async def async_handle_image_request(
-        self, query: dict[str, str], origin: str | None = None
+        self, headers: Mapping[str, str], origin: str | None = None
     ) -> tuple[bytes, datetime]:
         """Return (bmp, last-modified) for the frame's image request."""
         async with self._lock:
-            self._register_request(query, "image")
+            self._register_request(headers, "image")
             self._note_origin(origin)
             key, name, fresh = await self._async_current_render()
             st = self.state
@@ -588,7 +610,6 @@ class FrameManager:
             "motionWakeup": bool(opts.get(CONF_MOTION_WAKEUP, False)),
             "chargerMode": bool(opts.get(CONF_CHARGER_MODE, False)),
             "autoRotation": bool(opts.get(CONF_AUTO_ROTATION, False)),
-            "telemetry": bool(opts.get(CONF_TELEMETRY, True)),
             "httpAuthUser": opts.get(CONF_AUTH_USER, "") if auth else "",
             "httpAuthPassword": opts.get(CONF_AUTH_PASSWORD, "") if auth else "",
         }
@@ -640,14 +661,14 @@ class FrameManager:
 
     async def async_handle_settings_request(
         self,
-        query: dict[str, str],
+        headers: Mapping[str, str],
         download_url: str,
         if_modified_since: str | None,
         origin: str | None = None,
     ) -> tuple[dict[str, Any] | None, datetime]:
         """Return (settings or None for 304, last-modified)."""
         async with self._lock:
-            self._register_request(query, "settings")
+            self._register_request(headers, "settings")
             self._note_origin(origin)
             payload = self.effective_settings(download_url, dt_util.utcnow())
             st = self.state

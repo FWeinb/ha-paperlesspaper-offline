@@ -403,9 +403,6 @@
       },
       "charger_mode": {
         "name": "Lademodus"
-      },
-      "telemetry": {
-        "name": "Telemetrie"
       }
     }
   },

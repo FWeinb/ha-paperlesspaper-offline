@@ -77,7 +77,8 @@ export interface Frame {
   override: { kind: "image" | "text"; name: string; wakes_remaining: number | null } | null;
   photo_count: number;
   enabled_count: number;
-  ble: { voltage?: number; usb?: boolean; charging?: boolean; rssi?: number; read_at: string | null };
+  /** Newest readings from the device status headers or a Bluetooth read; read_at is the voltage's. */
+  status: { voltage?: number; usb?: boolean; charging?: boolean; rssi?: number; read_at: string | null };
   overdue: boolean;
   needs_reprovision: boolean;
 }

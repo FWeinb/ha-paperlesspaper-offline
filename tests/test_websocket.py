@@ -78,6 +78,7 @@ async def test_frames_and_editing(
     assert frame["title"] == "Kitchen"
     assert frame["up_next"]["photo_id"] == a.id
     assert frame["photo_count"] == 2
+    assert frame["status"] == {"read_at": None}
 
     updated = await call(
         2,

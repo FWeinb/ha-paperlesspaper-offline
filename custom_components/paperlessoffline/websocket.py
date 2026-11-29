@@ -44,6 +44,17 @@ def _ts(value: float | None) -> str | None:
     return dt_util.utc_from_timestamp(value).isoformat() if value else None
 
 
+def _status(manager: FrameManager) -> dict[str, Any]:
+    """Newest battery, power and WiFi readings, from device status or Bluetooth."""
+    status: dict[str, Any] = {"read_at": None}
+    for key in ("voltage", "usb", "charging", "rssi"):
+        if (reading := manager.status_reading(key)) is not None:
+            status[key] = reading[0]
+            if key == "voltage":
+                status["read_at"] = _ts(reading[2])
+    return status
+
+
 def _jsonable(overrides: dict[str, Any]) -> dict[str, Any]:
     return {k: list(v) if isinstance(v, tuple) else v for k, v in overrides.items()}
 
@@ -119,7 +130,7 @@ def frame_info(hass: HomeAssistant, manager: FrameManager) -> dict[str, Any]:
         ),
         "photo_count": len(manager.photos),
         "enabled_count": len(manager.enabled_ids()),
-        "ble": {**st.ble_status, "read_at": _ts(st.ble_read_at)},
+        "status": _status(manager),
         "overdue": is_overdue(manager),
         "needs_reprovision": manager.needs_reprovision(),
     }

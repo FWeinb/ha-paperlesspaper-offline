@@ -649,7 +649,6 @@ def _build_base(lang: str) -> dict:
                 },
                 "auto_rotation": {"name": L(t("Auto rotation", "Automatische Drehung"))},
                 "charger_mode": {"name": L(t("Charger mode", "Lademodus"))},
-                "telemetry": {"name": L(t("Telemetry", "Telemetrie"))},
             },
         },
         "exceptions": {

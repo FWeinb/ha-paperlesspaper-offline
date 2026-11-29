@@ -382,17 +382,20 @@ async def add_frames(
             await add_card(session, base, token, entry_id)
         await add_photo_overlays(session, base, token, entry_id, name)
 
-        # A wake as the firmware does it: settings first, then the image with telemetry.
-        async with session.get(urls["settings_url"]) as r:
-            r.raise_for_status()
-        telemetry = {
-            "voltage": millivolts,
-            "usb": 0,
-            "charging": 0,
-            "orientation": 0,
-            "fw": "1.4.2",
+        # A wake as the firmware does it: settings first, then the image, both
+        # with the device status headers.
+        status = {
+            "X-OpenPaper-Battery-Millivolts": str(millivolts),
+            "X-OpenPaper-USB-Connected": "0",
+            "X-OpenPaper-Charging": "0",
+            "X-OpenPaper-Firmware-Version": "1.4.2",
+            "X-OpenPaper-Wakeup": "timer",
+            "X-OpenPaper-WiFi-RSSI": "-61",
+            "X-OpenPaper-Orientation": "0",
         }
-        async with session.get(urls["image_url"], params=telemetry) as r:
+        async with session.get(urls["settings_url"], headers=status) as r:
+            r.raise_for_status()
+        async with session.get(urls["image_url"], headers=status) as r:
             r.raise_for_status()
             await r.read()
         entries[name] = {"entry_id": entry_id}
