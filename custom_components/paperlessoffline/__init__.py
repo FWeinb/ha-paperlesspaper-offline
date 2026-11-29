@@ -10,7 +10,11 @@ import shutil
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EVENT_CORE_CONFIG_UPDATE, EVENT_HOMEASSISTANT_STOP, Platform
 from homeassistant.core import Event, HomeAssistant, callback
-from homeassistant.helpers import config_validation as cv, device_registry as dr
+from homeassistant.helpers import (
+    config_validation as cv,
+    device_registry as dr,
+    entity_registry as er,
+)
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.storage import Store
@@ -21,6 +25,7 @@ from .const import (
     CONF_CLIENT_ID,
     CONF_PROVISIONED_BASE,
     CONF_PROVISIONED_TOKEN,
+    CONF_TELEMETRY_REMOVED,
     CONF_TOKEN,
     DOMAIN,
     STORAGE_DIR,
@@ -200,6 +205,15 @@ async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         data.setdefault(CONF_PROVISIONED_BASE, None)
         hass.config_entries.async_update_entry(entry, data=data, minor_version=2)
         _LOGGER.debug("Migrated %s to version 1.2", entry.title)
+    if entry.minor_version < 3:
+        # The telemetry switch is gone: the firmware always sends its device status.
+        options = {k: v for k, v in entry.options.items() if k != CONF_TELEMETRY_REMOVED}
+        registry = er.async_get(hass)
+        unique_id = f"{entry.data[CONF_CLIENT_ID]}_{CONF_TELEMETRY_REMOVED}"
+        if entity_id := registry.async_get_entity_id("switch", DOMAIN, unique_id):
+            registry.async_remove(entity_id)
+        hass.config_entries.async_update_entry(entry, options=options, minor_version=3)
+        _LOGGER.debug("Migrated %s to version 1.3", entry.title)
     return True
 
 

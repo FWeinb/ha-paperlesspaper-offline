@@ -56,10 +56,9 @@ e-paper photo frames running the
     password starts a connection test of up to 10 s; the credentials are
     stored only if it succeeds. The result is reported through the "WiFi
     connected" characteristic (one byte, 0/1).
-- **Telemetry over WiFi** exists only in the
-  [firmware fork](https://github.com/FWeinb/paperlesspaper-firmware-offline)
-  (section 16). Upstream firmware never reports battery or firmware version
-  over WiFi.
+- **Device status.** Every request carries the frame's battery, power, WiFi
+  signal, orientation, firmware version and wake reason as `X-OpenPaper-*`
+  headers (section 16).
 - **One image is stored on the frame**, so any slideshow has to be driven by
   the server.
 - **Firmware build pitfall.** Upstream `src/types.h` hard-codes `#define
@@ -319,7 +318,7 @@ e-paper photo frames running the
 | `select`        | *Up next*, *Slideshow order*                                   |
 | `button`        | *Skip photo*                                                   |
 | `number`        | *Refresh interval*                                             |
-| `switch`        | Motion wakeup, auto-rotation, charger mode, telemetry (on by default) |
+| `switch`        | Motion wakeup, auto-rotation, charger mode                     |
 | `sensor`        | Last seen, current photo, pending changes, photos in rotation, battery voltage, WiFi signal\*, orientation\* |
 | `binary_sensor` | In sync, charging, USB power                                   |
 
@@ -334,11 +333,11 @@ new pictures of image overlays, which would refresh it at every fetch.
   queued photo, a one-off, edited overlays, a renamed frame's placeholder.
   *In sync* is on when nothing is pending.
 - **Status entities** (battery voltage, charging, USB power, WiFi signal,
-  orientation) come from wake telemetry (section 16) or a Bluetooth read,
-  whichever is newer. They are restored from persisted state and carry
-  `last_read` and `source` attributes.
+  orientation) come from the device status headers (section 16) or a
+  Bluetooth read, whichever is newer. They are restored from persisted state
+  and carry `last_read` and `source` attributes.
 - **Event and trigger:** a `paperlessoffline_frame_wake` event (its data
-  includes the item served), plus a matching device trigger "Frame woke up".
+  includes the item served and the `wake_reason`), plus a matching device trigger "Frame woke up".
 - **Repairs** (`issues.py`, `repairs.py`):
   - *Overdue* ("Frame hasn't checked in"): no request by `last request + last
     sleep sent (includes quiet hours) + 2 × interval + 5 min`. A never-seen
@@ -912,21 +911,36 @@ overlays*). The kind is fixed once created (`overlay_kind_fixed`).
   stores must also be unchanged for the grace period, so a frame being added
   during the scan is safe.
 
-## 16. Firmware telemetry on image requests
+## 16. Device status headers
 
-With the frame's *Telemetry* switch on (the default), the firmware fork
-appends `voltage` (mV), `usb`, `charging`, `orientation` (0 to 3), `width`,
-`height` and `fw` to its image requests.
+The firmware sends its device status as `X-OpenPaper-*` request headers with
+every request, to the settings JSON and to the image:
 
-- Battery voltage, USB power, charging and orientation are fed from them, and
-  `fw` becomes the device's software version.
-- The last value is kept until the next report; `last_read` gives its age and
-  `source` says whether it came from a wake or a Bluetooth read (the newer
-  one wins).
-- Frames on upstream firmware, or with the switch off, keep the last Bluetooth
-  reading.
-- `width` and `height` are ignored: the frame's client ID decides the panel.
-- The raw query stays available in the `telemetry` attribute of *Last seen*.
+| Header | Used as |
+|---|---|
+| `Battery-Millivolts` | Battery voltage (mV) |
+| `USB-Connected`, `Charging` | USB power and charging (`0` or `1`) |
+| `WiFi-RSSI` | WiFi signal (dBm) |
+| `Orientation` | Orientation (`0` to `3`; missing without a sensor reading) |
+| `Firmware-Version` | The device's software version |
+| `Wakeup` | `wake_reason` (`timer`, `button`, `motion`, `reset`) |
+| `Display` | Ignored: the frame's client ID decides the panel |
+
+- `frame.py` collects the headers (`device_status_headers`, keys such as
+  `battery_millivolts`) and parses them (`parse_device_status`); bad values
+  are ignored.
+- Each value is kept until the frame sends it again. `last_read` gives its
+  age and `source` says whether it came from a wake or a Bluetooth read (the
+  newer one wins). The panel's battery chip uses the same newest readings.
+- `wake_reason` belongs to one wake: it is taken from the request that starts
+  the wake (the settings fetch, or the image for frames without one), so the
+  wake event carries it. A wake without the header has none.
+- The raw headers of the last request that had any are in the
+  `device_status` attribute of *Last seen*, and `wake_reason` next to it.
+- The firmware does not send the headers to a redirect target, except for a
+  301 from `http://` to `https://`. Home Assistant serves both endpoints
+  directly, so this does not matter here.
+- Frames on firmware without the headers keep the last Bluetooth reading.
 
 ## 17. Hardware verification
 
@@ -967,7 +981,7 @@ swapped at runtime.
   failure, sync, cooldown, opt-out), repair issues and fix flows, entry
   migration, URLs, housekeeping, EXIF, overlays (parser, fonts, anchors,
   palette-only output, compositing, helpers in both languages, redraw
-  policies, errors, show if), photo overlays, cards, `show_text`, telemetry,
+  policies, errors, show if), photo overlays, cards, `show_text`, device status,
   the websocket API and upload, panel registration, and the writing
   conventions.
 - **Frontend**: `npm run e2e` drives the mock harness (`frontend/dev/mock.ts`,

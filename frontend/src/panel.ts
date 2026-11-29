@@ -230,11 +230,11 @@ export class PaperlessPanel extends LitElement {
                 ${l("motion_quiet", { time: clockTime(frame.motion_suppressed_until, this.hass) })}
               </span>`
             : nothing}
-          ${frame.ble?.voltage !== undefined
-            ? html`<span class="chip" title=${l("read_ago", { when: relativeTime(frame.ble.read_at, this.hass, l("never")) })}>
-                ${l("battery", { volts: (frame.ble.voltage / 1000).toFixed(2) })}${frame.ble.charging
+          ${frame.status?.voltage !== undefined
+            ? html`<span class="chip" title=${l("read_ago", { when: relativeTime(frame.status.read_at, this.hass, l("never")) })}>
+                ${l("battery", { volts: (frame.status.voltage / 1000).toFixed(2) })}${frame.status.charging
                   ? ` · ${l("charging")}`
-                  : frame.ble.usb
+                  : frame.status.usb
                     ? ` · ${l("usb")}`
                     : ""}
               </span>`

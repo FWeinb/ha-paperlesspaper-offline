@@ -59,7 +59,8 @@ class LastSeenSensor(PaperlessEntity, SensorEntity):
             if st.last_wake
             else None,
             "wake_count": st.wake_count,
-            **({"telemetry": dict(st.telemetry)} if st.telemetry else {}),
+            "wake_reason": st.wake_reason,
+            **({"device_status": dict(st.device_status)} if st.device_status else {}),
         }
 
 
@@ -100,7 +101,7 @@ class PhotoCountSensor(PaperlessEntity, SensorEntity):
 
 
 class BleValueSensor(PaperlessEntity, SensorEntity):
-    """A value from the frame's wake requests or its last Bluetooth read."""
+    """A value from the frame's device status headers or its last Bluetooth read."""
 
     def __init__(self, manager: FrameManager, key: str) -> None:
         """Initialise."""

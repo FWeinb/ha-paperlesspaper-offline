@@ -21,8 +21,7 @@
     "switch": {
       "motion_wakeup": { "default": "mdi:motion-sensor" },
       "auto_rotation": { "default": "mdi:screen-rotation" },
-      "charger_mode": { "default": "mdi:battery-charging" },
-      "telemetry": { "default": "mdi:radio-tower" }
+      "charger_mode": { "default": "mdi:battery-charging" }
     }
   },
   "services": {

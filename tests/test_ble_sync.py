@@ -292,7 +292,7 @@ async def test_migration_adds_provisioned_fields(hass: HomeAssistant) -> None:
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
-    assert entry.minor_version == 2
+    assert entry.minor_version == 3
     assert entry.data[CONF_PROVISIONED_TOKEN] == "old-token-abc"
 
 

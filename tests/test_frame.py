@@ -326,11 +326,13 @@ async def test_basic_auth(hass: HomeAssistant, hass_client_no_auth, loaded_entry
     assert (await client.get(IMAGE_URL, headers={"Authorization": f"Basic {good}"})).status == 200
 
 
-async def test_telemetry_query(hass: HomeAssistant, hass_client_no_auth, loaded_entry) -> None:
+async def test_device_status_attribute(
+    hass: HomeAssistant, hass_client_no_auth, loaded_entry
+) -> None:
     client = await hass_client_no_auth()
-    await client.get(IMAGE_URL + "?battery=3900")
+    await client.get(IMAGE_URL, headers={"X-OpenPaper-Display": "epd7", "X-Other": "1"})
     state = hass.states.get("sensor.kitchen_last_seen")
-    assert state.attributes["telemetry"] == {"battery": "3900"}
+    assert state.attributes["device_status"] == {"display": "epd7"}
 
 
 async def test_library_actions(
