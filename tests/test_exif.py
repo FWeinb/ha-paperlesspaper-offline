@@ -147,5 +147,9 @@ async def test_diagnostics_redact_location(hass: HomeAssistant, loaded_entry) ->
     manager = loaded_entry.runtime_data
     await manager.async_add_photo(_jpeg(gps=_gps("N", (48, 0, 0), "E", (11, 0, 0))), "Geo")
     diag = await async_get_config_entry_diagnostics(hass, loaded_entry)
-    assert diag["photos"][0]["location"] == "**REDACTED**"
-    assert "48" not in str(diag["photos"][0])
+    photo = diag["photos"][0]
+    assert photo["location"] == "**REDACTED**"
+    # id and file are random hex, which can contain the digits by chance.
+    rest = {k: v for k, v in photo.items() if k not in ("id", "file")}
+    assert "48" not in str(rest)
+    assert "11" not in str(rest)
