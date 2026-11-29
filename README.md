@@ -379,7 +379,8 @@ up. These readings update the entities above and the device's firmware
 version. *Last seen* shows the reason in its `wake_reason` attribute and the
 values as the frame sent them in its `device_status` attribute. Frames with
 firmware that doesn't send its device status yet update these readings only
-when Home Assistant reaches the frame over Bluetooth (one button press).
+when Home Assistant reaches the frame over Bluetooth (one button press). A
+Bluetooth read also updates the firmware version.
 
 ## Frame options
 
